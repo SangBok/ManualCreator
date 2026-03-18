@@ -1,0 +1,121 @@
+using System;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace ManualCreator.SensorCommunication.Keyence
+{
+    public class IL100 : KeyenceDistanceSensorBase
+    {
+        private int _measurementMode;
+        private int _samplingPeriod;
+
+        public IL100(string portName) : base(portName, 9600)
+        {
+            _measurementMode = 0; // 기본값: 표준 모드
+            _samplingPeriod = 10; // 기본값: 10ms
+        }
+
+        public override async Task<double> ReadDistanceAsync()
+        {
+            if (!_isConnected)
+            {
+                throw new InvalidOperationException("Sensor is not connected");
+            }
+
+            try
+            {
+                // IL-100 프로토콜에 따른 명령어 전송
+                byte[] command = Encoding.ASCII.GetBytes("M\r\n");
+                _serialPort.Write(command, 0, command.Length);
+
+                // 응답 대기
+                string response = _serialPort.ReadLine();
+                
+                // 응답 파싱 (예: "OK 100.123")
+                string[] parts = response.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 2 && double.TryParse(parts[1], out double distance))
+                {
+                    return distance;
+                }
+
+                throw new Exception("Invalid response format");
+            }
+            catch (Exception ex)
+            {
+                _status.ErrorMessage = ex.Message;
+                _status.IsError = true;
+                throw;
+            }
+        }
+
+        public override async Task SetMeasurementModeAsync(int mode)
+        {
+            if (!_isConnected)
+            {
+                throw new InvalidOperationException("Sensor is not connected");
+            }
+
+            if (mode < 0 || mode > 2)
+            {
+                throw new ArgumentException("Measurement mode must be between 0 and 2");
+            }
+
+            try
+            {
+                // 측정 모드 설정 명령어 전송
+                byte[] command = Encoding.ASCII.GetBytes($"MODE {mode}\r\n");
+                _serialPort.Write(command, 0, command.Length);
+
+                // 응답 대기
+                string response = _serialPort.ReadLine();
+                if (!response.StartsWith("OK"))
+                {
+                    throw new Exception("Failed to set measurement mode");
+                }
+
+                _measurementMode = mode;
+            }
+            catch (Exception ex)
+            {
+                _status.ErrorMessage = ex.Message;
+                _status.IsError = true;
+                throw;
+            }
+        }
+
+        public override async Task SetSamplingPeriodAsync(int period)
+        {
+            if (!_isConnected)
+            {
+                throw new InvalidOperationException("Sensor is not connected");
+            }
+
+            if (period < 1 || period > 1000)
+            {
+                throw new ArgumentException("Sampling period must be between 1 and 1000 ms");
+            }
+
+            try
+            {
+                // 샘플링 주기 설정 명령어 전송
+                byte[] command = Encoding.ASCII.GetBytes($"PERIOD {period}\r\n");
+                _serialPort.Write(command, 0, command.Length);
+
+                // 응답 대기
+                string response = _serialPort.ReadLine();
+                if (!response.StartsWith("OK"))
+                {
+                    throw new Exception("Failed to set sampling period");
+                }
+
+                _samplingPeriod = period;
+            }
+            catch (Exception ex)
+            {
+                _status.ErrorMessage = ex.Message;
+                _status.IsError = true;
+                throw;
+            }
+        }
+    }
+} 
